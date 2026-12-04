@@ -1,0 +1,27 @@
+{
+  "name": "media-downloader",
+  "version": "1.2.0",
+  "private": true,
+  "description": "Microsoft Edge / Chromium extension that detects and downloads video, audio and images (direct files, HLS and DASH streams).",
+  "license": "MIT",
+  "author": "DebrisOfCode",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DebrisOfCode/media-downloader.git"
+  },
+  "homepage": "https://github.com/DebrisOfCode/media-downloader#readme",
+  "bugs": "https://github.com/DebrisOfCode/media-downloader/issues",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "icons": "node tools/make-icons.mjs",
+    "test:unit": "node --test tests/unit.test.mjs tests/meta.test.mjs tests/i18n.test.mjs",
+    "test:media": "node tests/make-media.mjs test-media",
+    "test:engine": "node tests/engine.test.mjs test-media test-output",
+    "test:e2e": "node tests/e2e.test.mjs test-media test-output",
+    "test:e2e-meta": "node tests/e2e-meta.test.mjs test-media test-output/meta",
+    "test:e2e-i18n": "node tests/e2e-i18n.test.mjs test-output/i18n"
+  }
+}

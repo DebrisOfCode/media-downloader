@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <title data-i18n="optTitle">Media Downloader – Settings</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main>
+    <header>
+      <img src="icons/icon48.png" alt="" width="40" height="40">
+      <div>
+        <h1>Media Downloader</h1>
+        <p class="sub" data-i18n="optSubtitle">Detection and download settings</p>
+      </div>
+    </header>
+
+    <section>
+      <h2 data-i18n="optSaving">Saving</h2>
+      <label class="row">
+        <span class="label"><span data-i18n="optSubfolder">Subfolder inside “Downloads”</span>
+          <small data-i18n="optSubfolderHelp">Leave empty to save straight to the Downloads folder. Nested folders work too, e.g. <code>Video/Web</code>.</small>
+        </span>
+        <input type="text" id="subfolder" data-i18n-placeholder="optSubfolderPlaceholder" placeholder="(Downloads folder)" spellcheck="false">
+      </label>
+      <label class="row">
+        <span class="label"><span data-i18n="optFilename">Video file names</span>
+          <small data-i18n="optFilenameHelp">The page title is usually more readable than the file name on the server.</small>
+        </span>
+        <select id="filenameMode">
+          <option value="title" data-i18n="optFilenameTitle">Page title</option>
+          <option value="original" data-i18n="optFilenameOriginal">Original file name</option>
+        </select>
+      </label>
+      <label class="row check">
+        <input type="checkbox" id="saveAs">
+        <span class="label"><span data-i18n="optSaveAs">Ask where to save each file</span>
+          <small data-i18n="optSaveAsHelp">Otherwise files go straight to the Downloads folder (multiple images never ask).</small>
+        </span>
+      </label>
+    </section>
+
+    <section>
+      <h2 data-i18n="optDetection">Detection</h2>
+      <label class="row">
+        <span class="label"><span data-i18n="optMinSize">Ignore audio/video files smaller than (KB)</span>
+          <small data-i18n="optMinSizeHelp">Skips interface sounds, previews and stream segments. Default: 500 KB.</small>
+        </span>
+        <input type="number" id="minMediaSizeKB" min="0" max="100000" step="50">
+      </label>
+      <label class="row">
+        <span class="label"><span data-i18n="optMinImage">Default minimum image size (px)</span>
+          <small data-i18n="optMinImageHelp">Initial filter of the Images tab (shorter side). You can change it in the popup.</small>
+        </span>
+        <input type="number" id="minImageSize" min="0" max="4000" step="10">
+      </label>
+      <label class="row check">
+        <input type="checkbox" id="scanScripts">
+        <span class="label"><span data-i18n="optScanScripts">Look for video URLs in page scripts</span>
+          <small data-i18n="optScanScriptsHelp">Finds videos that haven't started yet in player configurations. URLs found this way are checked before being shown.</small>
+        </span>
+      </label>
+      <label class="row">
+        <span class="label"><span data-i18n="optAudioLang">Preferred audio language (HLS/DASH)</span>
+          <small data-i18n="optAudioLangHelp">Language code, e.g. <code>en</code> or <code>it</code>. Empty = the site's default track.</small>
+        </span>
+        <input type="text" id="preferredAudioLang" maxlength="8" data-i18n-placeholder="optAudioLangPlaceholder" placeholder="default" spellcheck="false">
+      </label>
+      <label class="row stack">
+        <span class="label"><span data-i18n="optIgnore">Addresses to ignore (one per line)</span>
+          <small data-i18n="optIgnoreHelp">Media whose URL, or whose page's domain, contains one of these texts isn't shown. Lines starting with # are comments.</small>
+        </span>
+        <textarea id="ignoreList" rows="6" spellcheck="false"></textarea>
+      </label>
+    </section>
+
+    <section>
+      <h2 data-i18n="optStreams">HLS / DASH streams</h2>
+      <label class="row">
+        <span class="label"><span data-i18n="optHlsFormat">HLS file format</span>
+          <small data-i18n="optHlsFormatHelp">MP4 combines audio and video in a file every player can open. “Original TS” saves the segments as they are.</small>
+        </span>
+        <select id="hlsOutput">
+          <option value="mp4" data-i18n="optHlsMp4">MP4 (recommended)</option>
+          <option value="ts" data-i18n="optHlsTs">Original TS</option>
+        </select>
+      </label>
+      <label class="row">
+        <span class="label"><span data-i18n="optConcurrency">Segments downloaded in parallel</span>
+          <small data-i18n="optConcurrencyHelp">Higher values speed up downloads, but some servers limit connections.</small>
+        </span>
+        <input type="number" id="concurrency" min="1" max="8" step="1">
+      </label>
+    </section>
+
+    <footer>
+      <span id="status" role="status" aria-live="polite"></span>
+      <button id="reset" type="button" data-i18n="optReset">Restore defaults</button>
+    </footer>
+  </main>
+  <script type="module" src="options.js"></script>
+</body>
+</html>
