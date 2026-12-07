@@ -3,7 +3,7 @@ import { formatBytes, formatDuration, hostOf, extOf, fileNameOf, getSettings, sa
 import { createNet } from './lib/engine.js';
 import { previewSource, grabFrame } from './lib/preview.js';
 import { metaKindLabel } from './lib/meta.js';
-import { t, localizePage } from './lib/i18n.js';
+import { t, localizePage, i18nReady } from './lib/i18n.js';
 
 const ACTIVE = new Set(['starting', 'running', 'recording', 'processing', 'saving']);
 const ICONS = {
@@ -11,6 +11,7 @@ const ICONS = {
   audio: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
   copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>',
   download: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>',
+  expand: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>',
   open: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>',
 };
 
@@ -81,6 +82,7 @@ async function send(msg) {
 }
 
 function selectTab(name) {
+  closeViewer();
   for (const b of document.querySelectorAll('.tab')) {
     const on = b.dataset.tab === name;
     b.classList.toggle('active', on);
@@ -398,36 +400,227 @@ function dimsText(img) {
 }
 
 function imageTile(img) {
-  const dims = h('span', { class: 'dims', text: dimsText(img) });
   const el = h('img', { src: img.url, alt: img.alt || '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' });
   const tile = h('div', { class: 'tile', tabindex: '0', role: 'checkbox', 'aria-checked': 'false', title: img.alt || fileNameOf(img.url) || t('imgImage') });
   el.addEventListener('load', () => {
     if (!el.naturalWidth) return;
     const before = imgDims(img);
     state.imgMeta.set(img.url, { w: el.naturalWidth, h: el.naturalHeight });
-    dims.textContent = dimsText(img);
     if (!before.w || !before.h) scheduleImages();
   }, { once: true });
   el.addEventListener('error', () => tile.classList.add('broken'), { once: true });
-  const dl = h('button', { class: 'tile-dl', title: t('imgDownloadOne'), 'aria-label': t('imgDownloadOne') }, icon('download'));
+  const dl = h('button', { class: 'tile-btn', title: t('imgDownloadOne'), 'aria-label': t('imgDownloadOne') }, icon('download'));
   dl.addEventListener('click', (e) => {
     e.stopPropagation();
     downloadImages([img], false);
   });
-  const toggle = () => {
-    if (state.imgSel.has(img.url)) state.imgSel.delete(img.url);
-    else state.imgSel.add(img.url);
-    updateSelection();
-  };
-  tile.addEventListener('click', toggle);
+  const view = h('button', { class: 'tile-btn', title: t('imgView'), 'aria-label': t('imgView') }, icon('expand'));
+  view.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openViewer(img.url);
+  });
+  tile.addEventListener('click', () => toggleImage(img.url));
+  tile.addEventListener('dblclick', () => openViewer(img.url));
   tile.addEventListener('keydown', (e) => {
     if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();
-      toggle();
+      toggleImage(img.url);
     }
   });
-  tile.append(el, h('span', { class: 'tick' }), dims, dl);
+  // Bottom bar: View on the left, Download on the right (details are shown in the viewer)
+  tile.append(el, h('div', { class: 'tile-bar' }, view, dl));
   return tile;
+}
+
+function toggleImage(url) {
+  if (state.imgSel.has(url)) state.imgSel.delete(url);
+  else state.imgSel.add(url);
+  updateSelection();
+}
+
+// ------------------------------------------------------------------ full-size viewer
+
+const viewer = { list: [], index: 0 };
+
+// Wheel zoom (towards the cursor) and drag to pan. Minimum scale = the image as initially shown.
+// The "target" values change with events; the current ones ease towards them every frame (smooth).
+const MAX_ZOOM = 8;
+// Click: doubles up to the maximum (zoom-in cursor), then halves back to the initial scale (zoom-out cursor).
+const zoom = { s: 1, x: 0, y: 0, ts: 1, tx: 0, ty: 0, raf: 0, idle: 0, drag: null, dir: 'in', moved: false };
+
+function zoomLimits(s) {
+  const img = $('#viewerImg');
+  const stage = $('#viewerStage');
+  return {
+    x: Math.max(0, (img.offsetWidth * s - stage.clientWidth) / 2),
+    y: Math.max(0, (img.offsetHeight * s - stage.clientHeight) / 2),
+  };
+}
+
+function clampTarget() {
+  zoom.ts = Math.min(MAX_ZOOM, Math.max(1, zoom.ts));
+  const lim = zoomLimits(zoom.ts);
+  zoom.tx = Math.min(lim.x, Math.max(-lim.x, zoom.tx));
+  zoom.ty = Math.min(lim.y, Math.max(-lim.y, zoom.ty));
+}
+
+function paintZoom() {
+  const img = $('#viewerImg');
+  img.style.transform = zoom.s === 1 && !zoom.x && !zoom.y ? '' : `translate3d(${zoom.x}px, ${zoom.y}px, 0) scale(${zoom.s})`;
+  img.classList.toggle('zoomed', zoom.ts > 1.001);
+  img.classList.toggle('zoom-out', zoom.dir === 'out');
+}
+
+function zoomFrame() {
+  zoom.raf = 0;
+  const k = 0.32;
+  zoom.s += (zoom.ts - zoom.s) * k;
+  zoom.x += (zoom.tx - zoom.x) * k;
+  zoom.y += (zoom.ty - zoom.y) * k;
+  const done = Math.abs(zoom.ts - zoom.s) < 0.002 && Math.abs(zoom.tx - zoom.x) < 0.3 && Math.abs(zoom.ty - zoom.y) < 0.3;
+  if (done) {
+    zoom.s = zoom.ts;
+    zoom.x = zoom.tx;
+    zoom.y = zoom.ty;
+  }
+  paintZoom();
+  if (!done) zoom.raf = requestAnimationFrame(zoomFrame);
+  else settleZoom();
+}
+
+/** Separate layer only while moving; once movement stops the image is redrawn sharp. */
+function settleZoom() {
+  clearTimeout(zoom.idle);
+  zoom.idle = setTimeout(() => { if (!zoom.raf && !zoom.drag) $('#viewerImg').style.willChange = ''; }, 180);
+}
+
+function animateZoom() {
+  $('#viewerImg').style.willChange = 'transform';
+  if (!zoom.raf) zoom.raf = requestAnimationFrame(zoomFrame);
+}
+
+function resetZoom() {
+  cancelAnimationFrame(zoom.raf);
+  Object.assign(zoom, { s: 1, x: 0, y: 0, ts: 1, tx: 0, ty: 0, raf: 0, drag: null, dir: 'in', moved: false });
+  const img = $('#viewerImg');
+  img.style.willChange = '';
+  paintZoom();
+}
+
+/** Zooms to `next`, keeping the point under (clientX, clientY) fixed. */
+function zoomAt(next, clientX, clientY) {
+  next = Math.min(MAX_ZOOM, Math.max(1, next));
+  if (Math.abs(next - zoom.ts) < 1e-6) return;
+  const r = $('#viewerStage').getBoundingClientRect();
+  const cx = clientX - (r.left + r.width / 2);
+  const cy = clientY - (r.top + r.height / 2);
+  const ratio = next / zoom.ts;
+  zoom.tx = cx - (cx - zoom.tx) * ratio;
+  zoom.ty = cy - (cy - zoom.ty) * ratio;
+  zoom.ts = next;
+  if (next === 1) {
+    zoom.tx = 0;
+    zoom.ty = 0;
+  }
+  // at the maximum switch to zoom-out, at the initial scale back to zoom-in
+  if (next >= MAX_ZOOM - 1e-6) zoom.dir = 'out';
+  else if (next <= 1 + 1e-6) zoom.dir = 'in';
+  clampTarget();
+  animateZoom();
+}
+
+function onViewerWheel(e) {
+  if ($('#imgViewer').hidden || !$('#viewerImg').naturalWidth) return;
+  e.preventDefault();
+  const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY; // lines -> pixels
+  zoomAt(zoom.ts * Math.exp(-delta * 0.0018), e.clientX, e.clientY);
+}
+
+function onViewerClick(e) {
+  e.stopPropagation();
+  if (zoom.moved || !$('#viewerImg').naturalWidth) return; // end of a drag, not a click
+  zoomAt(zoom.dir === 'in' ? zoom.ts * 2 : zoom.ts / 2, e.clientX, e.clientY);
+}
+
+function onViewerPointerDown(e) {
+  zoom.moved = false;
+  if (zoom.ts <= 1 || e.button !== 0) return;
+  e.preventDefault();
+  const img = $('#viewerImg');
+  img.setPointerCapture(e.pointerId);
+  zoom.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, tx: zoom.tx, ty: zoom.ty };
+  img.style.willChange = 'transform';
+}
+
+function onViewerPointerMove(e) {
+  const d = zoom.drag;
+  if (!d || d.id !== e.pointerId) return;
+  if (!zoom.moved && Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 4) {
+    zoom.moved = true;
+    $('#viewerImg').classList.add('dragging');
+  }
+  if (!zoom.moved) return;
+  zoom.tx = d.tx + (e.clientX - d.x);
+  zoom.ty = d.ty + (e.clientY - d.y);
+  clampTarget();
+  // while dragging, the image follows the pointer without lag
+  zoom.x = zoom.tx;
+  zoom.y = zoom.ty;
+  if (!zoom.raf) zoom.raf = requestAnimationFrame(zoomFrame);
+}
+
+function onViewerPointerUp(e) {
+  if (!zoom.drag || zoom.drag.id !== e.pointerId) return;
+  zoom.drag = null;
+  $('#viewerImg').classList.remove('dragging');
+  settleZoom();
+}
+
+function openViewer(url) {
+  const list = visibleImages();
+  if (!list.length) return;
+  viewer.list = list;
+  viewer.index = Math.max(0, list.findIndex((i) => i.url === url));
+  $('#imgViewer').hidden = false;
+  showViewerImage();
+  $('#viewerBack').focus();
+}
+
+function closeViewer() {
+  const v = $('#imgViewer');
+  if (v.hidden) return;
+  v.hidden = true;
+  resetZoom();
+  $('#viewerImg').removeAttribute('src');
+  const cur = viewer.list[viewer.index];
+  const tile = cur && tiles.get(cur.url);
+  if (tile) tile.scrollIntoView({ block: 'nearest' });
+}
+
+function showViewerImage() {
+  const img = viewer.list[viewer.index];
+  if (!img) return;
+  const el = $('#viewerImg');
+  const info = () => {
+    $('#viewerInfo').textContent = [`${viewer.index + 1} / ${viewer.list.length}`, dimsText(img), img.alt || fileNameOf(img.url)].filter(Boolean).join(' · ');
+  };
+  el.onload = () => {
+    if (el.naturalWidth) state.imgMeta.set(img.url, { w: el.naturalWidth, h: el.naturalHeight });
+    info();
+  };
+  resetZoom();
+  el.alt = img.alt || '';
+  el.src = img.url;
+  info();
+  $('#viewerPrev').disabled = viewer.index === 0;
+  $('#viewerNext').disabled = viewer.index >= viewer.list.length - 1;
+}
+
+function moveViewer(step) {
+  const i = viewer.index + step;
+  if (i < 0 || i >= viewer.list.length) return;
+  viewer.index = i;
+  showViewerImage();
 }
 
 let imagesTimer = null;
@@ -733,6 +926,33 @@ function bindUi() {
     else state.imgSel.clear();
     updateSelection();
   });
+  $('#viewerBack').addEventListener('click', closeViewer);
+  $('#viewerPrev').addEventListener('click', () => moveViewer(-1));
+  $('#viewerNext').addEventListener('click', () => moveViewer(1));
+  $('#viewerDownload').addEventListener('click', () => {
+    const img = viewer.list[viewer.index];
+    if (img) downloadImages([img], false);
+  });
+  $('#viewerStage').addEventListener('wheel', onViewerWheel, { passive: false });
+  $('#viewerImg').addEventListener('pointerdown', onViewerPointerDown);
+  $('#viewerImg').addEventListener('pointermove', onViewerPointerMove);
+  $('#viewerImg').addEventListener('pointerup', onViewerPointerUp);
+  $('#viewerImg').addEventListener('pointercancel', onViewerPointerUp);
+  $('#viewerImg').addEventListener('dragstart', (e) => e.preventDefault());
+  $('#viewerImg').addEventListener('click', onViewerClick);
+  // Click on the backdrop (outside the image) = back
+  $('#viewerStage').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeViewer(); });
+  document.addEventListener('keydown', (e) => {
+    if ($('#imgViewer').hidden) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeViewer();
+    } else if (e.key === 'ArrowLeft') {
+      moveViewer(-1);
+    } else if (e.key === 'ArrowRight') {
+      moveViewer(1);
+    }
+  });
   $('#imgDownload').addEventListener('click', () => {
     const sel = state.images.filter((i) => state.imgSel.has(i.url));
     downloadImages(sel, $('#imgFolder').checked);
@@ -741,6 +961,7 @@ function bindUi() {
 }
 
 async function init() {
+  await i18nReady;
   localizePage();
   state.settings = await getSettings();
   state.imgMin = Number(state.settings.minImageSize) || 0;

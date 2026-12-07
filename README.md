@@ -23,7 +23,9 @@ No companion app, no native binaries, no external services: everything runs insi
   in inline scripts (verified before being shown).
 - **Images**: `<img>` (largest `srcset` candidate), `<picture>`, lazy-loaded images, CSS backgrounds,
   links to images (galleries), video posters and `og:image`. Filters by size and type, bulk download
-  into a subfolder named after the page.
+  into a subfolder named after the page. Click a thumbnail to select it (outlined); each one has a **View** button (bottom left), which opens the
+  image at full size with its details (click or mouse wheel to zoom in up to 8×, then clicks zoom back out; drag to move, arrow keys to browse, Esc or
+  **Back** to close), and a download button (bottom right).
 - **Instagram, Threads and Facebook**: the separate requests of a reel (video in several qualities +
   audio, downloaded in chunks) become **one row per reel**, with caption, @author, cover and a link to
   the post. A reel already listed is never offered again in a new row, the reel you are watching is

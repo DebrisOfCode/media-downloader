@@ -1,6 +1,6 @@
 // Settings page: autosaves to chrome.storage.local.
 import { DEFAULT_SETTINGS, getSettings, sanitizePath } from './lib/util.js';
-import { t, localizePage } from './lib/i18n.js';
+import { t, localizePage, i18nReady } from './lib/i18n.js';
 
 const FIELDS = Object.keys(DEFAULT_SETTINGS);
 const $ = (id) => document.getElementById(id);
@@ -46,6 +46,7 @@ async function save() {
 }
 
 async function init() {
+  await i18nReady;
   localizePage();
   fill(await getSettings());
   for (const k of FIELDS) {
