@@ -178,8 +178,8 @@ try {
   // --- images
   await browser.eval(`document.querySelector('.tab[data-tab="images"]').click()`, pop);
   const tilesInfo = await waitFor(async () => {
-    const r = await browser.eval(`({ n: document.querySelectorAll('#imageGrid .tile').length, dims: [...document.querySelectorAll('#imageGrid .tile .dims')].map(d => d.textContent) })`, pop);
-    return r.n >= 5 && r.dims.every((d) => d.includes('×') || d.includes('SVG')) ? r : null;
+    const r = await browser.eval(`({ n: document.querySelectorAll('#imageGrid .tile').length, dims: [...document.querySelectorAll('#imageGrid .tile img')].map(i => i.naturalWidth + '×' + i.naturalHeight) })`, pop);
+    return r.n >= 5 && r.dims.every((d) => !d.startsWith('0×')) ? r : null;
   }, { timeout: 20000, label: 'images in the popup' });
   console.log(`       · ${tilesInfo.dims.join(' | ')}`);
   check('Images found (img, link, CSS, poster) and small icon filtered out', tilesInfo.n === 5 && !tilesInfo.dims.some((d) => d.startsWith('32×32')), `${tilesInfo.n} images`);

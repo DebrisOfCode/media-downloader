@@ -71,7 +71,29 @@
       </div>
       <div class="actionbar" id="imgActions">
         <label class="check"><input type="checkbox" id="imgFolder" checked> <span data-i18n="imgInSubfolder">In a subfolder</span></label>
-        <button class="btn primary" id="imgDownload" data-i18n="btnDownload" disabled>Download</button>
+        <div class="actionbar-right">
+          <button class="btn primary" id="imgDownload" data-i18n="btnDownload" disabled>Download</button>
+        </div>
+      </div>
+      <!-- Full-size viewer -->
+      <div class="viewer" id="imgViewer" role="dialog" aria-modal="true" hidden>
+        <div class="viewer-bar">
+          <button class="btn small viewer-back" id="viewerBack">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+            <span data-i18n="viewerBack">Back</span>
+          </button>
+          <span class="viewer-info" id="viewerInfo"></span>
+          <button class="icon-btn" id="viewerPrev" data-i18n-title="viewerPrev" data-i18n-aria="viewerPrev" title="Previous image" aria-label="Previous image">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <button class="icon-btn" id="viewerNext" data-i18n-title="viewerNext" data-i18n-aria="viewerNext" title="Next image" aria-label="Next image">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+          </button>
+          <button class="icon-btn" id="viewerDownload" data-i18n-title="imgDownloadOne" data-i18n-aria="imgDownloadOne" title="Download this image" aria-label="Download this image">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>
+          </button>
+        </div>
+        <div class="viewer-stage" id="viewerStage"><img id="viewerImg" alt="" referrerpolicy="no-referrer"></div>
       </div>
     </section>
 

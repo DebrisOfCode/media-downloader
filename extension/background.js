@@ -11,7 +11,7 @@ import {
   isMetaCdnUrl, metaPlatformFor, decodeEfg, tagInfo, pathKey, itemFromPost, variantsFromNetwork,
   variantUrls, metaBaseName, downloadedKeys, PLATFORM_NAMES,
 } from './lib/meta.js';
-import { t, fail, localize } from './lib/i18n.js';
+import { t, fail, localize, i18nReady } from './lib/i18n.js';
 
 const REQUEST_TYPES = ['main_frame', 'sub_frame', 'xmlhttprequest', 'media', 'object', 'other'];
 const HEADER_TTL = 10 * 60 * 1000;
@@ -38,6 +38,7 @@ let downloadedSet = new Set();
 const ready = init();
 
 async function init() {
+  await i18nReady;
   try { settings = await getSettings(); } catch { /* defaults */ }
   ignore = parseIgnoreList(settings.ignoreList);
   try {
@@ -1575,7 +1576,8 @@ chrome.runtime.onConnect.addListener((port) => {
 // ------------------------------------------------------------------ context menu
 
 // Also recreated on browser startup: titles follow the current UI language
-function setupMenus() {
+async function setupMenus() {
+  await i18nReady;
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({ id: 'md-media', title: t('menuDownload'), contexts: ['image', 'video', 'audio'] });
     chrome.contextMenus.create({

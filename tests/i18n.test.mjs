@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { LOCALES_DIR, readMessages, installI18n } from './i18n-shim.mjs';
-import { t, fail, msg, localize } from '../extension/lib/i18n.js';
+import { t, fail, msg, localize, loadFallbackMessages } from '../extension/lib/i18n.js';
 
 const EXT = path.dirname(LOCALES_DIR);
 const LANGS = fs.readdirSync(LOCALES_DIR).filter((d) => fs.existsSync(path.join(LOCALES_DIR, d, 'messages.json'))).sort();
@@ -128,5 +128,22 @@ test('engine errors and warnings: key + parameters, translated by localize()', (
   assert.equal(off.message, 'errNoData');
   globalThis.chrome = saved;
   assert.equal(localize(off.i18n), 'Nessun dato scaricato');
+  installI18n('en');
+});
+
+test('chrome.i18n without messages (extension not reloaded): texts read from _locales, never the key', async () => {
+  globalThis.chrome = { i18n: { getMessage: () => '', getUILanguage: () => 'it-IT' } };
+  assert.equal(t('btnDownload'), 'btnDownload');
+  const ok = await loadFallbackMessages(async (locale) => readMessages(locale));
+  assert.ok(ok);
+  assert.equal(t('btnDownload'), 'Scarica');
+  assert.equal(t('stSegments', 2, 9), 'Segmenti 2/9');
+  globalThis.chrome.i18n.getUILanguage = () => 'ja';
+  await loadFallbackMessages(async (locale) => readMessages(locale));
+  assert.equal(t('btnDownload'), 'Download');
+  // With a working chrome.i18n the fallback is not loaded
+  installI18n('de');
+  assert.equal(await loadFallbackMessages(async () => { throw new Error('should not read'); }), false);
+  assert.equal(t('btnDownload'), 'Herunterladen');
   installI18n('en');
 });
